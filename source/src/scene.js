@@ -49,8 +49,18 @@ export function world(canvas, api) {
     (g) => { [0, 1, 2, 3].forEach((i) => step(g, 1.5, 0.75 * (i + 1), 2.6, i % 2 ? 'plaster' : 'sage', 2.25 - i * 1.5, -0.2)); put(g, gate(2.6, 4.2, 0.5, 1.0), M.rose, -2.25, 3.0, -0.7); orb(g, 0.62, 'deep', 0.75, 0.2, 1.5); },
     (g) => { step(g, 5.6, 0.6, 2.4, 'plaster', 0, -1.2); put(g, gate(4.0, 6.0, 0.75, 1.0), M.sage, 0, 0.6, -1.7); orb(g, 1.05, 'deep', 0, -0.9, 0.6); [-1.9, 0, 1.9].forEach((x) => orb(g, 0.6, 'rose', x, 1.6)); },
   ].map((f, i) => make((g) => { disc(g, 4.4, ['blush', 'sage', 'plaster', 'rose', 'blush', 'blush'][i]); f(g); }));
-  /* الحضور */
-  const crowd = make((g) => { put(g, gate(5.6, 6.6, 0.9, 1.2), M.rose, 0, 0.6, -4.2); step(g, 8, 0.6, 3, 'blush', 0, -3.8); orb(g, 1.1, 'plaster', 0, -3.0, 0.6); const T = ['rose', 'blush', 'plaster', 'sage']; for (let r = 0; r < 3; r++) for (let c = 0; c < 5 + r; c++) orb(g, 0.52, T[(c * 3 + r) % 4], (c - (4 + r) / 2) * 1.5, 0.2 + r * 1.7); });
+  /* الحضور: كرات متفرقة، ثم تجتمع في صفوف متلاصقة، كل صف بلون */
+  const people = [], Q = 0.7, spots = [[-7.0, 0.2], [-4.6, 4.9], [6.6, 1.0], [2.2, 5.3], [-6.6, 3.0], [4.4, -0.6], [-2.2, 1.0], [6.9, 4.2], [-0.4, 3.4], [-4.4, -0.7], [4.4, 2.9], [-2.4, 5.9], [1.7, 0.6], [-7.2, 5.6], [4.7, 5.9], [-4.2, 2.3], [2.2, 2.7], [0.1, 6.2]];
+  const crowd = make((g) => { put(g, gate(5.6, 6.6, 0.9, 1.2), M.rose, 0, 0.6, -4.2); step(g, 8, 0.6, 3, 'blush', 0, -3.8); orb(g, 1.1, 'plaster', 0, -3.0, 0.6); ['rose', 'sage', 'blush', 'plaster'].forEach((tone, n) => { for (let c = 0; c < 3 + n; c++) people.push({ m: orb(g, Q, tone, 0, 0), x: (c - (2 + n) / 2) * Q * 2, z: -0.7 + n * Q * 1.7321 }); }); people.forEach((o, i) => { const s = spots[(i * 7) % 18]; o.sx = s[0] * 0.87; o.sz = s[1]; }); });
+  let clock = 0;
+  const gather = (dt) => {
+    const away = Math.abs(sm.crowd); if (first) clock = api.clock ?? 9; else if (away > 9) clock = 0; else if (away < 2.5) clock += dt;
+    if (away > 13) return;
+    const now = performance.now() / 1000;
+    people.forEach((o, i) => { const e = ease((clock - 1.3 - (i % 6) * 0.12) / 2.1), l = 1 - e; o.m.position.x = o.x * e + (o.sx + Math.sin(now * 0.7 + i * 2) * 0.22) * l; o.m.position.z = o.z * e + (o.sz + Math.cos(now * 0.6 + i * 3) * 0.22) * l; });
+    // لا تتداخل الكرات وهي في الطريق
+    if (clock < 4.1) for (let n = 0; n < 3; n++) for (let i = 0; i < 18; i++) for (let j = 0; j < i; j++) { const a = people[i].m.position, b = people[j].m.position, dx = a.x - b.x, dz = a.z - b.z, s = Math.hypot(dx, dz) || 0.01, over = (2 * Q - s) / 2; if (over > 0.001) { a.x += (dx / s) * over; a.z = Math.max(-1.2, a.z + (dz / s) * over); b.x -= (dx / s) * over; b.z = Math.max(-1.2, b.z - (dz / s) * over); } }
+  };
   /* جانبان */
   const sideR = make((g) => { put(g, gate(4.2, 7, 0.8, 1.1), M.rose, 0, 0, -1); orb(g, 0.9, 'deep', 0, 0.5); floor(g); }), sideL = make((g) => { put(g, wall(4.2, 5.4, 2.4, 4.0, 1), M.plaster, 0, 0, -1); orb(g, 0.55, 'rose', 0.3, 0.6); orb(g, 0.8, 'sage', -1.2, 1.0); floor(g); });
 
@@ -77,7 +87,7 @@ export function world(canvas, api) {
       if (solo) { set(o, tall ? 0 : -hw * 0.48, (tall ? 1.15 : -2.7) + sm.solo, tall ? 0.33 : 0.72, -0.28 + px, 0.24); return; }
       const s = (tall ? 0.36 : 0.7) * (0.55 + 0.45 * w) * Math.min(1, w * 3); set(o, (tall ? 0 : -hw * 0.45) + -Math.abs(Math.sin(t)) * (tall ? 0 : 2.2), (tall ? 1.0 : -2.7) + Math.sin(t) * (tall ? 3 : 7) + sm.ring, s, -0.28 + t * 0.35 + px, 0.24, Math.cos(t) * 4 - 4);
     });
-    set(crowd, tall ? 0 : -hw * 0.46, (tall ? 1.35 : -1.3) + sm.crowd, tall ? 0.28 : 0.58, 0.22 + px, 0.42);
+    gather(dt); set(crowd, tall ? 0 : -hw * 0.46, (tall ? 1.35 : -1.3) + sm.crowd, tall ? 0.28 : 0.58, 0.22 + px, 0.42);
     const v = tall ? 0 : Math.min(0.42, (hw - 5.6) * 0.24 + 0.16); set(sideR, hw - 1.05, -4.1 + sm.side, v, -0.5, 0.12, -1); set(sideL, -hw + 1.05, -4.1 + sm.side, v, 0.5, 0.12, -1);
     shade.opacity = f.a === f.b ? 0.2 : 0.2 * Math.pow(Math.abs(2 * e - 1), 2);
     first = false; R.render(scene, cam);
